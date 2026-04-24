@@ -1,0 +1,39 @@
+{
+  "entities": {
+    "MathNode": {
+      "title": "Math Node",
+      "description": "A recursive node representing a part of a math equation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "value": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/entities/MathNode" } }
+      },
+      "required": ["id", "type"]
+    },
+    "Equation": {
+      "title": "Equation",
+      "description": "A saved mathematical equation with metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "type": { "type": "string", "enum": ["Equation", "Inequality", "Identity", "Formula"] },
+        "structure": { "$ref": "#/entities/MathNode" },
+        "authorId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "topic", "difficulty", "type", "structure", "authorId"]
+    }
+  },
+  "firestore": {
+    "/equations/{equationId}": {
+      "schema": "Equation",
+      "description": "The collection of public and private equations."
+    }
+  }
+}

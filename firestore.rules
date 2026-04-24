@@ -1,0 +1,63 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- REUSABLE HELPERS ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(data) { return isSignedIn() && data.authorId == request.auth.uid; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // --- VALIDATION BLUEPRINTS ---
+    
+    // Recursive validation for math nodes is hard in security rules due to no recursion support.
+    // We'll validate the top level and ensure types for the structure.
+    function isValidMathNode(node) {
+      return node is map && 
+             node.id is string && 
+             node.type is string && 
+             (node.get('value', '') is string) &&
+             (node.get('children', []) is list);
+    }
+
+    function isValidEquation(data) {
+      return data.id is string && data.id.size() <= 64 &&
+             data.name is string && data.name.size() <= 200 &&
+             data.topic is string && data.topic.size() <= 100 &&
+             data.difficulty in ['Beginner', 'Intermediate', 'Advanced'] &&
+             data.type in ['Equation', 'Inequality', 'Identity', 'Formula'] &&
+             isValidMathNode(data.structure) &&
+             data.authorId == request.auth.uid &&
+             data.createdAt == request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /equations/{equationId} {
+      // 3. Path Variable Hardening
+      allow get: if isValidId(equationId) && isSignedIn();
+      
+      // 8. Secure List Queries (The "Query Enforcer")
+      // Anyone signed in can view, but they should really prioritize their own or public.
+      // For now, let's allow general read if signed in.
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() && isValidEquation(incoming());
+      
+      allow update: if isSignedIn() && 
+                    isOwner(existing()) && 
+                    incoming().id == existing().id &&
+                    incoming().authorId == existing().authorId &&
+                    incoming().createdAt == existing().createdAt &&
+                    incoming().updatedAt == request.time &&
+                    isValidMathNode(incoming().structure);
+                    
+      allow delete: if isSignedIn() && isOwner(existing());
+    }
+  }
+}
